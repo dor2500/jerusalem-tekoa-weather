@@ -1,11 +1,14 @@
 package com.dor2500.jerusalemweather.ui.theme
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -34,7 +37,8 @@ private val AppTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
         fontSize = 56.sp,
-        lineHeight = 64.sp
+        lineHeight = 64.sp,
+        fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -63,15 +67,29 @@ private val AppTypography = Typography(
 )
 
 /**
- * Application theme enforcing Hebrew RTL layout direction and an atmospheric dark color scheme.
+ * Application theme enforcing Hebrew RTL layout direction and a high-contrast atmospheric dark
+ * color scheme with Material 3 dynamic color accents on Android 12+.
  */
 @Composable
 fun JerusalemWeatherTheme(
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
+    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val dynamic = dynamicDarkColorScheme(context)
+        AtmosphericDarkColors.copy(
+            primary = dynamic.primary,
+            primaryContainer = dynamic.primaryContainer,
+            secondary = dynamic.secondary
+        )
+    } else {
+        AtmosphericDarkColors
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
-            colorScheme = AtmosphericDarkColors,
+            colorScheme = colorScheme,
             typography = AppTypography,
             content = content
         )

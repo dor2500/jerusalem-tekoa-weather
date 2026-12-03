@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,28 +33,41 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +86,7 @@ import com.dor2500.jerusalemweather.data.model.DailyForecastItem
 import com.dor2500.jerusalemweather.data.model.HourlyForecastItem
 import com.dor2500.jerusalemweather.data.model.LocationId
 import com.dor2500.jerusalemweather.data.model.LocationWeather
+import com.dor2500.jerusalemweather.domain.ClothingRuleEngine
 import com.dor2500.jerusalemweather.ui.components.AnimatedClothingIcon
 import com.dor2500.jerusalemweather.ui.components.AtmosphericShaderBackground
 import com.dor2500.jerusalemweather.ui.components.rememberGyroParallax
@@ -86,7 +102,12 @@ fun WeatherScreen(
     state: WeatherScreenState,
     onSelectLocation: (LocationId) -> Unit,
     onRefresh: () -> Unit,
-    onSetDetailExpanded: (Boolean) -> Unit
+    onSetDetailExpanded: (Boolean) -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    onDismissUpdateDialog: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onOpenReleasesInBrowser: (String) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
     val parallax by rememberGyroParallax()
@@ -126,24 +147,52 @@ fun WeatherScreen(
                     label = "detailTransition"
                 ) { expanded ->
                     if (!expanded) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 12.dp,
-                                bottom = navPadding.calculateBottomPadding() + 24.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            item {
+                        val pagerState = rememberPagerState(
+                            initialPage = if (state.selectedLocation == LocationId.JERUSALEM) 0 else 1,
+                            pageCount = { 2 }
+                        )
+
+                        LaunchedEffect(state.selectedLocation) {
+                            val targetPage = if (state.selectedLocation == LocationId.JERUSALEM) 0 else 1
+                            if (pagerState.currentPage != targetPage) {
+                                pagerState.animateScrollToPage(
+                                    page = targetPage,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+
+                        LaunchedEffect(pagerState) {
+                            snapshotFlow { pagerState.settledPage }.collect { page ->
+                                val newLoc = if (page == 0) LocationId.JERUSALEM else LocationId.TEKOA
+                                if (newLoc != state.selectedLocation) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectLocation(newLoc)
+                                }
+                            }
+                        }
+
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                            ) {
                                 TopLocationBar(
                                     selected = state.selectedLocation,
                                     jerusalemTemp = state.bundle.jerusalem.temperatureC,
                                     tekoaTemp = state.bundle.tekoa.temperatureC,
+                                    hasUpdateAvailable = state.hasUpdateAvailable,
                                     onSelect = { loc ->
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onSelectLocation(loc)
+                                    },
+                                    onUpdateClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenUpdateDialog()
                                     },
                                     onRefreshClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -152,58 +201,80 @@ fun WeatherScreen(
                                 )
                             }
 
-                            if (state.bundle.errorMessage != null) {
-                                item {
-                                    OfflineBanner(
-                                        message = state.bundle.errorMessage,
-                                        onRetry = onRefresh
-                                    )
-                                }
-                            }
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxSize()
+                            ) { page ->
+                                val pageWeather = if (page == 0) state.bundle.jerusalem else state.bundle.tekoa
+                                val pageAdvice = ClothingRuleEngine.recommend(pageWeather)
 
-                            item {
-                                HeroTemperatureCard(
-                                    weather = weather,
-                                    parallaxX = parallax.x,
-                                    parallaxY = parallax.y
-                                )
-                            }
-
-                            item {
-                                with(this@SharedTransitionLayout) {
-                                    ClothingAdviceCard(
-                                        advice = advice,
-                                        sourceNote = weather.sourceClothingNote,
-                                        modifier = Modifier
-                                            .sharedBounds(
-                                                sharedContentState = rememberSharedContentState(key = "clothingCard"),
-                                                animatedVisibilityScope = this@AnimatedContent
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                        bottom = navPadding.calculateBottomPadding() + 24.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    if (state.bundle.errorMessage != null) {
+                                        item {
+                                            OfflineBanner(
+                                                message = state.bundle.errorMessage,
+                                                onRetry = onRefresh
                                             )
-                                            .clickable {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSetDetailExpanded(true)
-                                            }
-                                    )
-                                }
-                            }
+                                        }
+                                    }
 
-                            if (weather.hourly.isNotEmpty()) {
-                                item {
-                                    HourlyForecastStrip(hourly = weather.hourly)
-                                }
-                            }
+                                    item {
+                                        HeroTemperatureCard(
+                                            weather = pageWeather,
+                                            parallaxX = parallax.x,
+                                            parallaxY = parallax.y
+                                        )
+                                    }
 
-                            if (weather.daily.isNotEmpty()) {
-                                item {
-                                    Text(
-                                        text = "הימים הקרובים",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                                    )
-                                }
-                                items(weather.daily) { day ->
-                                    DailyForecastRow(day = day)
+                                    item {
+                                        val isCurrentPage = page == pagerState.currentPage
+                                        with(this@SharedTransitionLayout) {
+                                            ClothingAdviceCard(
+                                                advice = pageAdvice,
+                                                sourceNote = pageWeather.sourceClothingNote,
+                                                modifier = (if (isCurrentPage) {
+                                                    Modifier.sharedBounds(
+                                                        sharedContentState = rememberSharedContentState(key = "clothingCard"),
+                                                        animatedVisibilityScope = this@AnimatedContent
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }).clickable {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onSetDetailExpanded(true)
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    if (pageWeather.hourly.isNotEmpty()) {
+                                        item {
+                                            HourlyForecastStrip(hourly = pageWeather.hourly)
+                                        }
+                                    }
+
+                                    if (pageWeather.daily.isNotEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "הימים הקרובים",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                            )
+                                        }
+                                        items(pageWeather.daily) { day ->
+                                            DailyForecastRow(day = day)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -234,6 +305,16 @@ fun WeatherScreen(
                 }
             }
         }
+
+        if (state.showUpdateDialog) {
+            UpdateReleaseDialog(
+                updateState = state.updateState,
+                onDismiss = onDismissUpdateDialog,
+                onCheckAgain = onCheckForUpdates,
+                onDownloadAndInstall = onDownloadAndInstallUpdate,
+                onOpenInBrowser = onOpenReleasesInBrowser
+            )
+        }
     }
 }
 
@@ -242,7 +323,9 @@ private fun TopLocationBar(
     selected: LocationId,
     jerusalemTemp: Double,
     tekoaTemp: Double,
+    hasUpdateAvailable: Boolean,
     onSelect: (LocationId) -> Unit,
+    onUpdateClick: () -> Unit,
     onRefreshClick: () -> Unit
 ) {
     Row(
@@ -270,17 +353,47 @@ private fun TopLocationBar(
             }
         }
 
-        IconButton(
-            onClick = onRefreshClick,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(Color(0x550F172A))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = "רענון",
-                tint = Color.White
-            )
+            Box {
+                IconButton(
+                    onClick = onUpdateClick,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0x550F172A))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = "עדכונים מ-GitHub Releases",
+                        tint = if (hasUpdateAvailable) Color(0xFFFBBF24) else Color.White
+                    )
+                }
+                if (hasUpdateAvailable) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24))
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onRefreshClick,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0x550F172A))
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "רענון",
+                    tint = Color.White
+                )
+            }
         }
     }
 }
@@ -293,7 +406,10 @@ private fun LocationPill(
 ) {
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1f else 0.96f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "pillScale"
     )
     Surface(
@@ -415,8 +531,11 @@ private fun HeroTemperatureCard(
             ) {
                 Text(
                     text = "${weather.temperatureC.roundToInt()}°",
-                    fontSize = 64.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = TextStyle(
+                        fontSize = 64.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = Color.White
                 )
                 Column(modifier = Modifier.padding(bottom = 10.dp)) {
@@ -756,4 +875,187 @@ private fun DailyForecastRow(day: DailyForecastItem) {
             }
         }
     }
+}
+
+
+@Composable
+private fun UpdateReleaseDialog(
+    updateState: UpdateCheckState,
+    onDismiss: () -> Unit,
+    onCheckAgain: () -> Unit,
+    onDownloadAndInstall: () -> Unit,
+    onOpenInBrowser: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0F172A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFE2E8F0),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = Color(0xFF38BDF8)
+                )
+                Text(
+                    text = "עדכוני אפליקציה (GitHub Releases)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (updateState) {
+                    UpdateCheckState.Idle,
+                    UpdateCheckState.Checking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = Color(0xFF38BDF8),
+                                strokeWidth = 2.5.dp
+                            )
+                            Text("בודק גרסה חדשה ב-GitHub Releases...")
+                        }
+                    }
+
+                    is UpdateCheckState.UpToDate -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = Color(0xFF4ADE80)
+                            )
+                            Text("מותקנת אצלך הגרסה העדכנית ביותר (v${updateState.currentVersion}).")
+                        }
+                    }
+
+                    is UpdateCheckState.Available -> {
+                        Text(
+                            text = "נמצאה גרסה חדשה: ${updateState.release.tagName} (מותקנת: v${updateState.currentVersion})",
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF7DD3FC)
+                        )
+                        if (updateState.release.notes.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFF1E293B),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = updateState.release.notes,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFFCBD5E1),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 180.dp)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(12.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    is UpdateCheckState.Downloading -> {
+                        val pct = (updateState.progress * 100).roundToInt()
+                        Text("מוריד עדכון ${updateState.release.tagName}... $pct%")
+                        LinearProgressIndicator(
+                            progress = { updateState.progress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Color(0xFF38BDF8),
+                            trackColor = Color(0xFF1E293B)
+                        )
+                    }
+
+                    is UpdateCheckState.ReadyToInstall -> {
+                        Text(
+                            text = if (updateState.needsInstallPermission) {
+                                "הקובץ ירד בהצלחה. יש לאשר התקנת אפליקציות ממקור זה בהגדרות ולאחר מכן ללחוץ שוב על התקן."
+                            } else {
+                                "העדכון ${updateState.release.tagName} מוכן להתקנה."
+                            }
+                        )
+                    }
+
+                    is UpdateCheckState.Error -> {
+                        Text(
+                            text = updateState.message,
+                            color = Color(0xFFFBBF24)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when (updateState) {
+                is UpdateCheckState.Available -> {
+                    FilledTonalButton(
+                        onClick = onDownloadAndInstall,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF38BDF8),
+                            contentColor = Color(0xFF082F49)
+                        )
+                    ) {
+                        Text(
+                            text = if (updateState.release.apkAsset != null) "הורד והתקן" else "פתח ב-GitHub",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                is UpdateCheckState.ReadyToInstall -> {
+                    FilledTonalButton(
+                        onClick = onDownloadAndInstall,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF4ADE80),
+                            contentColor = Color(0xFF052E16)
+                        )
+                    ) {
+                        Text("התקן עכשיו", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                is UpdateCheckState.UpToDate,
+                is UpdateCheckState.Error -> {
+                    FilledTonalButton(onClick = onCheckAgain) {
+                        Text("בדוק שוב")
+                    }
+                }
+
+                else -> {}
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val releaseUrl = when (updateState) {
+                    is UpdateCheckState.Available -> updateState.release.htmlUrl
+                    is UpdateCheckState.Downloading -> updateState.release.htmlUrl
+                    is UpdateCheckState.ReadyToInstall -> updateState.release.htmlUrl
+                    is UpdateCheckState.Error -> updateState.releaseUrl
+                    else -> "https://github.com/dor2500/jerusalem-tekoa-weather/releases"
+                }
+                TextButton(onClick = { onOpenInBrowser(releaseUrl) }) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInBrowser,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Releases", color = Color(0xFF7DD3FC))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("סגור", color = Color.White.copy(alpha = 0.75f))
+                }
+            }
+        }
+    )
 }

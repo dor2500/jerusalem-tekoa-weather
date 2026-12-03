@@ -26,7 +26,12 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     onSelectLocation = vm::selectLocation,
                     onRefresh = vm::refresh,
-                    onSetDetailExpanded = vm::setDetailExpanded
+                    onSetDetailExpanded = vm::setDetailExpanded,
+                    onOpenUpdateDialog = vm::openUpdateDialog,
+                    onDismissUpdateDialog = vm::dismissUpdateDialog,
+                    onCheckForUpdates = { vm.checkForUpdates(silent = false) },
+                    onDownloadAndInstallUpdate = vm::downloadAndInstallUpdate,
+                    onOpenReleasesInBrowser = vm::openReleasesInBrowser
                 )
             }
         }

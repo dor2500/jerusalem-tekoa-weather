@@ -135,28 +135,28 @@ class ZeroTwoWsScraper(
      */
     fun parseHtmlSnapshot(html: String): LocationWeather {
         val doc = Jsoup.parse(html)
-        val tempText = doc.selectFirst("#tempdivvalue, .tempvalue, [data-temp]")?.text().orEmpty()
+        val tempText = doc.selectFirst(YerushamayimSelectors.TEMPERATURE)?.text().orEmpty()
         val temp = Regex("""-?\d+(\.\d+)?""").find(tempText)?.value?.toDoubleOrNull() ?: 14.0
 
-        val feelsText = doc.selectFirst("#feelslikevalue, .feelslike")?.text().orEmpty()
+        val feelsText = doc.selectFirst(YerushamayimSelectors.FEELS_LIKE)?.text().orEmpty()
         val feelsLike = Regex("""-?\d+(\.\d+)?""").find(feelsText)?.value?.toDoubleOrNull() ?: temp
 
-        val humText = doc.selectFirst("#humvalue, .humidity")?.text().orEmpty()
+        val humText = doc.selectFirst(YerushamayimSelectors.HUMIDITY)?.text().orEmpty()
         val humidity = Regex("""\d+""").find(humText)?.value?.toIntOrNull() ?: 65
 
-        val windText = doc.selectFirst("#windvalue, .windspeed")?.text().orEmpty()
+        val windText = doc.selectFirst(YerushamayimSelectors.WIND_SPEED)?.text().orEmpty()
         val windSpeed = Regex("""\d+""").find(windText)?.value?.toIntOrNull() ?: 15
 
-        val windDesc = doc.selectFirst(".wind_icon[title], #windstatus[title]")?.attr("title")?.trim()
+        val windDesc = doc.selectFirst(YerushamayimSelectors.WIND_DESCRIPTION_ATTR)?.attr("title")?.trim()
             ?.ifBlank { null }
-            ?: doc.selectFirst("#windstatus, .wind_icon")?.text()?.trim()?.ifBlank { null }
+            ?: doc.selectFirst(YerushamayimSelectors.WIND_DESCRIPTION_TEXT)?.text()?.trim()?.ifBlank { null }
             ?: defaultWindDescription(windSpeed)
 
-        val rainText = doc.selectFirst("#rainchance, .rainchance")?.text().orEmpty()
+        val rainText = doc.selectFirst(YerushamayimSelectors.RAIN_CHANCE)?.text().orEmpty()
         val rainChance = Regex("""\d+""").find(rainText)?.value?.toIntOrNull() ?: 0
 
-        val clothNote = doc.selectFirst(".cloth_title, #cloth_title")?.text()?.trim()?.ifBlank { null }
-        val observedAt = doc.selectFirst("#updated_time, .date1")?.text()?.trim()?.ifBlank { "עכשיו" } ?: "עכשיו"
+        val clothNote = doc.selectFirst(YerushamayimSelectors.CLOTHING_NOTE)?.text()?.trim()?.ifBlank { null }
+        val observedAt = doc.selectFirst(YerushamayimSelectors.OBSERVED_AT)?.text()?.trim()?.ifBlank { "עכשיו" } ?: "עכשיו"
 
         val condition = mapCondition(
             rainChance = rainChance,
