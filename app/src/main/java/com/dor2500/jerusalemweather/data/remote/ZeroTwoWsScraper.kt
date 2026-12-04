@@ -5,6 +5,7 @@ import com.dor2500.jerusalemweather.data.model.HourlyForecastItem
 import com.dor2500.jerusalemweather.data.model.LocationId
 import com.dor2500.jerusalemweather.data.model.LocationWeather
 import com.dor2500.jerusalemweather.data.model.WeatherCondition
+import com.dor2500.jerusalemweather.data.model.YerushamayimAlert
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -14,6 +15,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jsoup.Jsoup
+import java.net.URLDecoder
 
 /**
  * Fetches and parses live weather data from 02ws.co.il (Yerushamayim),
@@ -42,11 +44,24 @@ class ZeroTwoWsScraper(
         val jws = root.jws
         val cur = jws.current
 
-        val temp = cur.temp2.toDoubleOrNull() ?: cur.temp.toDoubleOrNull() ?: 15.0
+        val parseIssues = mutableListOf<String>()
+        val temp = cur.temp2.toDoubleOrNull() ?: cur.temp.toDoubleOrNull() ?: run {
+            parseIssues += "temp"
+            15.0
+        }
         val feelsLike = jws.feelslike?.value?.toDoubleOrNull()
             ?: cur.windchill.toDoubleOrNull()
             ?: temp
-        val humidity = cur.hum.toIntOrNull() ?: 60
+        val feelsLikeState = jws.feelslike?.state?.trim()?.ifBlank { null }
+        val feelsLikeLabel = when (feelsLikeState) {
+            "windchill" -> "מד הקור (Windchill): ${feelsLike.toInt()}°"
+            "heatindex" -> "מד החום: ${feelsLike.toInt()}°"
+            else -> "מד הקור / מורגש: ${feelsLike.toInt()}°"
+        }
+        val humidity = cur.hum.toIntOrNull() ?: run {
+            parseIssues += "hum"
+            60
+        }
         val windSpeed = cur.windspd.toDoubleOrNull()?.toInt() ?: 0
         val rainRate = cur.rainrate.toDoubleOrNull() ?: 0.0
         val rainChance = cur.rainchance.toIntOrNull() ?: 0
@@ -72,7 +87,9 @@ class ZeroTwoWsScraper(
                     cloudiness = cur.cloudiness.toIntOrNull() ?: 4,
                     iconHint = hour.icon
                 ),
-                windKmh = hWind
+                windKmh = hWind,
+                clothTitle = hour.clothTitle1.trim().ifBlank { null },
+                clothImageUrl = resolveAssetUrl(hour.cloth)
             )
         }
 
@@ -96,7 +113,9 @@ class ZeroTwoWsScraper(
                     cloudiness = 4,
                     iconHint = day.icon
                 ),
-                summaryHebrew = stripHtml(day.lang1).ifBlank { day.tempHighClothTitle1.trim() }
+                summaryHebrew = stripHtml(day.lang1).ifBlank { day.tempHighClothTitle1.trim() },
+                dayClothTitle = day.tempHighClothTitle1.trim().ifBlank { null },
+                nightClothTitle = day.tempNightClothTitle1.trim().ifBlank { null }
             )
         }
 
@@ -108,7 +127,29 @@ class ZeroTwoWsScraper(
             iconHint = jws.forecastHours.firstOrNull()?.icon.orEmpty()
         )
 
-        val sourceCloth = jws.forecastHours.firstOrNull()?.clothTitle1?.trim()?.ifBlank { null }
+        val firstHour = jws.forecastHours.firstOrNull()
+        val firstDay = jws.forecastDays.firstOrNull()
+        val sourceCloth = firstHour?.clothTitle1?.trim()?.ifBlank { null }
+            ?: firstDay?.tempHighClothTitle1?.trim()?.ifBlank { null }
+        if (sourceCloth == null) parseIssues += "cloth_title1"
+
+        val sourceClothImg = resolveAssetUrl(firstHour?.cloth)
+            ?: resolveAssetUrl(firstDay?.tempHighCloth)
+        val sourceWeatherIcon = resolveAssetUrl(firstDay?.icon)
+            ?: firstHour?.icon?.takeIf { it.isNotBlank() }?.let { "https://www.02ws.co.il/images/icons/day/$it" }
+
+        val forecastSummary = firstDay?.lang1?.let { stripHtml(it) }?.ifBlank { null }
+        val alerts = jws.messages?.alerts.orEmpty().mapNotNull { alert ->
+            val title = decodeUrlSafe(alert.title1)
+            val desc = decodeUrlSafe(alert.desc1)
+            if (title.isBlank() && desc.isBlank()) null else YerushamayimAlert(title, desc)
+        }
+
+        val parseStatus = if (parseIssues.isEmpty()) {
+            "02wsjson.txt • נתוני אמת תקינים"
+        } else {
+            "02wsjson.txt • שדות חסרים: ${parseIssues.joinToString(", ")}"
+        }
 
         return LocationWeather(
             location = LocationId.JERUSALEM,
@@ -124,6 +165,12 @@ class ZeroTwoWsScraper(
             isDay = isDay,
             observedAtLabel = stripHtml(cur.date1).ifBlank { cur.time },
             sourceClothingNote = sourceCloth,
+            sourceClothingImageUrl = sourceClothImg,
+            sourceWeatherIconUrl = sourceWeatherIcon,
+            feelsLikeLabel = feelsLikeLabel,
+            forecastSummaryHebrew = forecastSummary,
+            alerts = alerts,
+            parseStatus = parseStatus,
             hourly = hourly,
             daily = daily
         )
@@ -190,6 +237,16 @@ class ZeroTwoWsScraper(
         return Jsoup.parse(raw).text().trim()
     }
 
+    private fun decodeUrlSafe(raw: String): String {
+        if (raw.isBlank()) return ""
+        return runCatching { URLDecoder.decode(raw, "UTF-8").trim() }.getOrDefault(raw.trim())
+    }
+
+    private fun resolveAssetUrl(path: String?): String? {
+        val trimmed = path?.trim()?.ifBlank { null } ?: return null
+        return if (trimmed.startsWith("http")) trimmed else "${YerushamayimSelectors.BASE_URL}${trimmed.removePrefix("/")}"
+    }
+
     private fun mapCondition(
         rainChance: Int,
         rainRate: Double,
@@ -246,8 +303,20 @@ data class JwsPayload(
     val current: JwsCurrent,
     val feelslike: JwsFeelsLike? = null,
     val windstatus: JwsWindStatus? = null,
+    @SerialName("Messages") val messages: JwsMessages? = null,
     val forecastHours: List<JwsForecastHour> = emptyList(),
     val forecastDays: List<JwsForecastDay> = emptyList()
+)
+
+@Serializable
+data class JwsMessages(
+    val alerts: List<JwsAlert> = emptyList()
+)
+
+@Serializable
+data class JwsAlert(
+    val title1: String = "",
+    val desc1: String = ""
 )
 
 @Serializable
@@ -283,6 +352,7 @@ data class JwsForecastHour(
     val icon: String = "",
     val temp: String = "",
     val rain: String = "0",
+    val cloth: String = "",
     @SerialName("cloth_title1") val clothTitle1: String = ""
 )
 
@@ -298,5 +368,7 @@ data class JwsForecastDay(
     val rainFrom: String = "0",
     val rainTo: String = "0",
     val lang1: String = "",
-    @SerialName("TempHighClothTitle1") val tempHighClothTitle1: String = ""
+    @SerialName("TempHighCloth") val tempHighCloth: String = "",
+    @SerialName("TempHighClothTitle1") val tempHighClothTitle1: String = "",
+    @SerialName("TempNightClothTitle1") val tempNightClothTitle1: String = ""
 )

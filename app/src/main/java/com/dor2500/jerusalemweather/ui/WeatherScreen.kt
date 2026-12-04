@@ -1,7 +1,6 @@
 package com.dor2500.jerusalemweather.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Spring
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -42,21 +41,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -67,34 +71,41 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.SubcomposeAsyncImage
 import com.dor2500.jerusalemweather.data.model.ClothingAdvice
+import com.dor2500.jerusalemweather.data.model.ClothingIconType
 import com.dor2500.jerusalemweather.data.model.DailyForecastItem
 import com.dor2500.jerusalemweather.data.model.HourlyForecastItem
 import com.dor2500.jerusalemweather.data.model.LocationId
 import com.dor2500.jerusalemweather.data.model.LocationWeather
+import com.dor2500.jerusalemweather.data.model.WeatherCondition
+import com.dor2500.jerusalemweather.data.model.YerushamayimAlert
 import com.dor2500.jerusalemweather.domain.ClothingRuleEngine
 import com.dor2500.jerusalemweather.ui.components.AnimatedClothingIcon
-import com.dor2500.jerusalemweather.ui.components.AtmosphericShaderBackground
-import com.dor2500.jerusalemweather.ui.components.rememberGyroParallax
+import com.dor2500.jerusalemweather.ui.components.ExpressiveMorphShape
+import com.dor2500.jerusalemweather.ui.components.ExpressivePolygons
 import kotlin.math.roundToInt
 
 /**
- * Edge-to-edge main weather screen featuring AGSL shader background, gyroscope parallax,
- * spring pull-to-refresh, SharedTransitionLayout clothing detail expansion, and offline fallback.
+ * Flat, tactile Material 3 Expressive weather UI with solid tonal surfaces,
+ * morphing RoundedPolygon badges, Connected Button Group city selector,
+ * verbatim 02ws.co.il data + Coil clothing images, and GitHub Releases updater.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -110,7 +121,6 @@ fun WeatherScreen(
     onOpenReleasesInBrowser: (String) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    val parallax by rememberGyroParallax()
     val weather = state.activeWeather
     val advice = state.activeAdvice
     val pullState = rememberPullToRefreshState()
@@ -118,14 +128,10 @@ fun WeatherScreen(
     val statusPadding = WindowInsets.statusBars.asPaddingValues()
     val navPadding = WindowInsets.navigationBars.asPaddingValues()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AtmosphericShaderBackground(
-            condition = weather.condition,
-            isDay = weather.isDay,
-            parallax = parallax,
-            modifier = Modifier.fillMaxSize()
-        )
-
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxSize()
+    ) {
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = {
@@ -141,8 +147,12 @@ fun WeatherScreen(
                 AnimatedContent(
                     targetState = state.isDetailExpanded,
                     transitionSpec = {
-                        fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                            fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
+                        fadeIn(
+                            spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) togetherWith fadeOut(spring(stiffness = Spring.StiffnessMediumLow))
                     },
                     label = "detailTransition"
                 ) { expanded ->
@@ -179,9 +189,9 @@ fun WeatherScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp)
+                                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
                             ) {
-                                TopLocationBar(
+                                ExpressiveTopBar(
                                     selected = state.selectedLocation,
                                     jerusalemTemp = state.bundle.jerusalem.temperatureC,
                                     tekoaTemp = state.bundle.tekoa.temperatureC,
@@ -207,16 +217,19 @@ fun WeatherScreen(
                             ) { page ->
                                 val pageWeather = if (page == 0) state.bundle.jerusalem else state.bundle.tekoa
                                 val pageAdvice = ClothingRuleEngine.recommend(pageWeather)
+                                val listState = rememberLazyListState()
+                                val scrollMorphFactor = (listState.firstVisibleItemScrollOffset / 300f).coerceIn(0f, 1f)
 
                                 LazyColumn(
+                                    state = listState,
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = 6.dp,
                                         bottom = navPadding.calculateBottomPadding() + 24.dp
                                     ),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     if (state.bundle.errorMessage != null) {
                                         item {
@@ -230,8 +243,7 @@ fun WeatherScreen(
                                     item {
                                         HeroTemperatureCard(
                                             weather = pageWeather,
-                                            parallaxX = parallax.x,
-                                            parallaxY = parallax.y
+                                            scrollMorphFactor = scrollMorphFactor
                                         )
                                     }
 
@@ -239,8 +251,8 @@ fun WeatherScreen(
                                         val isCurrentPage = page == pagerState.currentPage
                                         with(this@SharedTransitionLayout) {
                                             ClothingAdviceCard(
+                                                weather = pageWeather,
                                                 advice = pageAdvice,
-                                                sourceNote = pageWeather.sourceClothingNote,
                                                 modifier = (if (isCurrentPage) {
                                                     Modifier.sharedBounds(
                                                         sharedContentState = rememberSharedContentState(key = "clothingCard"),
@@ -256,6 +268,12 @@ fun WeatherScreen(
                                         }
                                     }
 
+                                    if (pageWeather.alerts.isNotEmpty()) {
+                                        item {
+                                            YerushamayimAlertsCard(alerts = pageWeather.alerts)
+                                        }
+                                    }
+
                                     if (pageWeather.hourly.isNotEmpty()) {
                                         item {
                                             HourlyForecastStrip(hourly = pageWeather.hourly)
@@ -265,14 +283,20 @@ fun WeatherScreen(
                                     if (pageWeather.daily.isNotEmpty()) {
                                         item {
                                             Text(
-                                                text = "הימים הקרובים",
+                                                text = "תחזית לימים הקרובים",
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = Color.White,
-                                                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(top = 6.dp, start = 4.dp)
                                             )
                                         }
                                         items(pageWeather.daily) { day ->
                                             DailyForecastRow(day = day)
+                                        }
+                                    }
+
+                                    if (!pageWeather.parseStatus.isNullOrBlank()) {
+                                        item {
+                                            ParseStatusChip(status = pageWeather.parseStatus)
                                         }
                                     }
                                 }
@@ -318,8 +342,12 @@ fun WeatherScreen(
     }
 }
 
+/**
+ * Material 3 Expressive Connected Button Group where the active city expands smoothly
+ * using spring physics, paired with flat tonal action buttons.
+ */
 @Composable
-private fun TopLocationBar(
+private fun ExpressiveTopBar(
     selected: LocationId,
     jerusalemTemp: Double,
     tekoaTemp: Double,
@@ -328,106 +356,143 @@ private fun TopLocationBar(
     onUpdateClick: () -> Unit,
     onRefreshClick: () -> Unit
 ) {
+    val jerusalemWeight by animateFloatAsState(
+        targetValue = if (selected == LocationId.JERUSALEM) 1.35f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "jlmWeight"
+    )
+    val tekoaWeight by animateFloatAsState(
+        targetValue = if (selected == LocationId.TEKOA) 1.35f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tekoaWeight"
+    )
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Surface(
-            color = Color(0x550F172A),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+        // Connected Button Group (RTL: start = right, end = left)
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(modifier = Modifier.padding(4.dp)) {
-                LocationPill(
-                    title = "ירושלים ${jerusalemTemp.roundToInt()}°",
-                    isSelected = selected == LocationId.JERUSALEM,
-                    onClick = { onSelect(LocationId.JERUSALEM) }
+            ConnectedCityButton(
+                title = "ירושלים ${jerusalemTemp.roundToInt()}°",
+                isSelected = selected == LocationId.JERUSALEM,
+                shape = RoundedCornerShape(
+                    topStart = 24.dp,
+                    bottomStart = 24.dp,
+                    topEnd = 6.dp,
+                    bottomEnd = 6.dp
+                ),
+                onClick = { onSelect(LocationId.JERUSALEM) },
+                modifier = Modifier.weight(jerusalemWeight)
+            )
+            ConnectedCityButton(
+                title = "תקוע ${tekoaTemp.roundToInt()}°",
+                isSelected = selected == LocationId.TEKOA,
+                shape = RoundedCornerShape(
+                    topStart = 6.dp,
+                    bottomStart = 6.dp,
+                    topEnd = 24.dp,
+                    bottomEnd = 24.dp
+                ),
+                onClick = { onSelect(LocationId.TEKOA) },
+                modifier = Modifier.weight(tekoaWeight)
+            )
+        }
+
+        Box {
+            FilledTonalIconButton(
+                onClick = onUpdateClick,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (hasUpdateAvailable) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    contentColor = if (hasUpdateAvailable) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
                 )
-                Spacer(Modifier.width(4.dp))
-                LocationPill(
-                    title = "תקוע ${tekoaTemp.roundToInt()}°",
-                    isSelected = selected == LocationId.TEKOA,
-                    onClick = { onSelect(LocationId.TEKOA) }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = "עדכונים מ-GitHub Releases"
+                )
+            }
+            if (hasUpdateAvailable) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiary)
                 )
             }
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        FilledTonalIconButton(
+            onClick = onRefreshClick,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
         ) {
-            Box {
-                IconButton(
-                    onClick = onUpdateClick,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0x550F172A))
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdate,
-                        contentDescription = "עדכונים מ-GitHub Releases",
-                        tint = if (hasUpdateAvailable) Color(0xFFFBBF24) else Color.White
-                    )
-                }
-                if (hasUpdateAvailable) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFBBF24))
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onRefreshClick,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color(0x550F172A))
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "רענון",
-                    tint = Color.White
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "רענון"
+            )
         }
     }
 }
 
 @Composable
-private fun LocationPill(
+private fun ConnectedCityButton(
     title: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0.96f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "pillScale"
-    )
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = if (isSelected) Color(0xFF38BDF8) else Color.Transparent,
-        modifier = Modifier.graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        shape = shape,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        modifier = modifier.height(46.dp)
     ) {
-        Text(
-            text = title,
-            color = if (isSelected) Color(0xFF082F49) else Color.White.copy(alpha = 0.85f),
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = title,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = 15.sp
+                ),
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp)
+            )
+        }
     }
 }
 
@@ -437,13 +502,12 @@ private fun OfflineBanner(
     onRetry: () -> Unit
 ) {
     Surface(
-        color = Color(0xAA451A03),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f)),
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -454,25 +518,26 @@ private fun OfflineBanner(
                 Icon(
                     imageVector = Icons.Rounded.CloudOff,
                     contentDescription = null,
-                    tint = Color(0xFFFBBF24),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = message,
-                    color = Color(0xFFFEF3C7),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            FilledTonalButton(
+            Spacer(Modifier.width(8.dp))
+            Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = Color(0xFFFBBF24),
-                    contentColor = Color(0xFF451A03)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
                 ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text("נסה שוב", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
@@ -483,21 +548,63 @@ private fun OfflineBanner(
 @Composable
 private fun HeroTemperatureCard(
     weather: LocationWeather,
-    parallaxX: Float,
-    parallaxY: Float
+    scrollMorphFactor: Float
 ) {
+    var tappedToggle by remember { mutableStateOf(false) }
+    val morphProgress by animateFloatAsState(
+        targetValue = if (tappedToggle) 1f else (scrollMorphFactor * 0.65f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "heroShapeMorph"
+    )
+    val basePolygon = ExpressivePolygons.forCondition(weather.condition)
+    val targetPolygon = if (weather.location == LocationId.JERUSALEM) {
+        ExpressivePolygons.Clover
+    } else {
+        ExpressivePolygons.Sunburst
+    }
+
     Surface(
-        color = Color(0x440F172A),
-        shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                translationX = parallaxX * 10f
-                translationY = parallaxY * 8f
-            }
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(32.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(22.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = weather.location.hebrewName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${weather.location.subtitle} • ${weather.location.elevationMeters} מ׳",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = weather.observedAtLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -505,98 +612,154 @@ private fun HeroTemperatureCard(
             ) {
                 Column {
                     Text(
-                        text = weather.location.hebrewName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
+                        text = "${weather.temperatureC.roundToInt()}°",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = "${weather.location.subtitle} • ${weather.location.elevationMeters} מ׳",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
-                }
-                Text(
-                    text = weather.observedAtLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF7DD3FC)
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "${weather.temperatureC.roundToInt()}°",
-                    style = TextStyle(
-                        fontSize = 64.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = Color.White
-                )
-                Column(modifier = Modifier.padding(bottom = 10.dp)) {
                     Text(
                         text = weather.conditionHebrew,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFE0F2FE),
-                        fontWeight = FontWeight.SemiBold
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "מרגיש כמו ${weather.feelsLikeC.roundToInt()}°",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.78f)
+                        text = weather.feelsLikeLabel ?: "מורגש: ${weather.feelsLikeC.roundToInt()}°",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                // Oversized Material 3 Expressive Morphing Weather Badge
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(ExpressiveMorphShape(basePolygon, targetPolygon, morphProgress))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable { tappedToggle = !tappedToggle }
+                ) {
+                    if (!weather.sourceWeatherIconUrl.isNullOrBlank()) {
+                        SubcomposeAsyncImage(
+                            model = weather.sourceWeatherIconUrl,
+                            contentDescription = weather.conditionHebrew,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(52.dp),
+                            error = {
+                                ConditionFallbackIcon(weather.condition)
+                            }
+                        )
+                    } else {
+                        ConditionFallbackIcon(weather.condition)
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MetricChip(Icons.Rounded.Air, "רוח", "${weather.windSpeedKmh} קמ״ש")
-                MetricChip(Icons.Rounded.Umbrella, "גשם", "${weather.rainChancePercent}%")
-                MetricChip(Icons.Rounded.WaterDrop, "לחות", "${weather.humidityPercent}%")
+                MetricBlock(
+                    icon = Icons.Rounded.Air,
+                    label = "רוח",
+                    value = "${weather.windSpeedKmh} קמ״ש",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricBlock(
+                    icon = Icons.Rounded.Umbrella,
+                    label = "גשם",
+                    value = "${weather.rainChancePercent}%",
+                    modifier = Modifier.weight(1f)
+                )
+                MetricBlock(
+                    icon = Icons.Rounded.WaterDrop,
+                    label = "לחות",
+                    value = "${weather.humidityPercent}%",
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MetricChip(icon: ImageVector, label: String, value: String) {
+private fun ConditionFallbackIcon(condition: WeatherCondition) {
+    val icon = when (condition) {
+        WeatherCondition.CLEAR -> Icons.Rounded.WbSunny
+        WeatherCondition.RAIN, WeatherCondition.STORM -> Icons.Rounded.Umbrella
+        WeatherCondition.COLD_WIND -> Icons.Rounded.Air
+        else -> Icons.Rounded.Thermostat
+    }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.size(42.dp)
+    )
+}
+
+@Composable
+private fun MetricBlock(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        color = Color.White.copy(alpha = 0.08f),
-        shape = RoundedCornerShape(16.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = Color(0xFF7DD3FC), modifier = Modifier.size(18.dp))
-            Column {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.65f))
-                Text(value, style = MaterialTheme.typography.bodyLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = 15.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
 @Composable
 private fun ClothingAdviceCard(
+    weather: LocationWeather,
     advice: ClothingAdvice,
-    sourceNote: String?,
     modifier: Modifier = Modifier
 ) {
+    val shapeMorph by animateFloatAsState(
+        targetValue = if (weather.location == LocationId.JERUSALEM) 0f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "clothMorph"
+    )
+
     Surface(
-        color = Color(0x660C4A6E),
-        shape = RoundedCornerShape(26.dp),
-        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = RoundedCornerShape(28.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
@@ -606,70 +769,127 @@ private fun ClothingAdviceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "מה ללבוש עכשיו?",
+                    text = if (weather.location == LocationId.JERUSALEM) {
+                        "מה ללבוש (ירושמיים)"
+                    } else {
+                        "המלצת לבוש (תקוע)"
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFF7DD3FC),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "לחצו לפירוט השכבות ←",
+                    text = "פירוט השכבות ←",
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = advice.headline,
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            Text(
-                text = advice.subtext,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.88f)
-            )
-
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                advice.layers.take(4).forEach { layer ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(vertical = 10.dp, horizontal = 6.dp)
-                    ) {
-                        AnimatedClothingIcon(type = layer.icon, size = 40.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = layer.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                val primaryIcon = advice.layers.firstOrNull()?.icon ?: ClothingIconType.COAT
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(
+                            ExpressiveMorphShape(
+                                from = ExpressivePolygons.ScallopedCookie,
+                                to = ExpressivePolygons.Squircle,
+                                progress = shapeMorph
+                            )
+                        )
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    if (!weather.sourceClothingImageUrl.isNullOrBlank()) {
+                        SubcomposeAsyncImage(
+                            model = weather.sourceClothingImageUrl,
+                            contentDescription = advice.headline,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(48.dp),
+                            error = {
+                                AnimatedClothingIcon(
+                                    type = primaryIcon,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        )
+                    } else {
+                        AnimatedClothingIcon(
+                            type = primaryIcon,
+                            tint = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.size(48.dp)
                         )
                     }
                 }
-            }
 
-            if (sourceNote != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "המלצת ירושמיים: $sourceNote",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFFDE68A)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = advice.headline,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = advice.subtext,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YerushamayimAlertsCard(alerts: List<YerushamayimAlert>) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Campaign,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
                 )
+                Text(
+                    text = "עדכון מירושמיים",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            alerts.forEach { alert ->
+                if (alert.title.isNotBlank()) {
+                    Text(
+                        text = alert.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                if (alert.description.isNotBlank()) {
+                    Text(
+                        text = alert.description,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
             }
         }
     }
@@ -679,68 +899,55 @@ private fun ClothingAdviceCard(
 private fun ExpandedClothingDetailScreen(
     weather: LocationWeather,
     advice: ClothingAdvice,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
 ) {
     Surface(
-        color = Color(0xCC0F172A),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.4f)),
         modifier = modifier
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "חזרה",
-                            tint = Color.White
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "פירוט לבוש — ${weather.location.hebrewName}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${weather.temperatureC.roundToInt()}° (מרגיש ${weather.feelsLikeC.roundToInt()}°)",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF7DD3FC)
-                        )
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalIconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "חזרה"
+                    )
                 }
-            }
-
-            item {
                 Text(
-                    text = advice.headline,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = advice.subtext,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.85f)
+                    text = "${weather.location.hebrewName} • ${weather.temperatureC.roundToInt()}°",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
-            items(advice.layers) { layer ->
+            Text(
+                text = advice.headline,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                text = advice.subtext,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            advice.layers.forEach { layer ->
                 Surface(
-                    color = Color.White.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -748,31 +955,55 @@ private fun ExpandedClothingDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        AnimatedClothingIcon(type = layer.icon, size = 48.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(
+                                    ExpressiveMorphShape(
+                                        ExpressivePolygons.Squircle,
+                                        ExpressivePolygons.ScallopedCookie,
+                                        0.35f
+                                    )
+                                )
+                                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        ) {
+                            AnimatedClothingIcon(
+                                type = layer.icon,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
                         Text(
                             text = layer.label,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
 
             listOfNotNull(advice.rainNote, advice.windNote, advice.eveningNote).forEach { note ->
-                item {
-                    Surface(
-                        color = Color(0x33FBBF24),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Rounded.Thermostat, contentDescription = null, tint = Color(0xFFFBBF24))
-                            Text(note, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFFEF3C7))
-                        }
+                        Icon(
+                            Icons.Rounded.Thermostat,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                     }
                 }
             }
@@ -783,45 +1014,50 @@ private fun ExpandedClothingDetailScreen(
 @Composable
 private fun HourlyForecastStrip(hourly: List<HourlyForecastItem>) {
     Surface(
-        color = Color(0x440F172A),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(vertical = 16.dp)) {
             Text(
                 text = "תחזית לפי שעות",
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 18.dp)
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(hourly) { item ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(18.dp)
                     ) {
-                        Text(item.hourLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "${item.tempC.roundToInt()}°",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "${item.rainChancePercent}% גשם",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF7DD3FC)
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                item.hourLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${item.tempC.roundToInt()}°",
+                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${item.rainChancePercent}% גשם",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
@@ -832,13 +1068,12 @@ private fun HourlyForecastStrip(hourly: List<HourlyForecastItem>) {
 @Composable
 private fun DailyForecastRow(day: DailyForecastItem) {
     Surface(
-        color = Color(0x440F172A),
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -846,13 +1081,12 @@ private fun DailyForecastRow(day: DailyForecastItem) {
                 Text(
                     text = "${day.dayLabel} (${day.dateLabel})",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = day.summaryHebrew,
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -861,15 +1095,15 @@ private fun DailyForecastRow(day: DailyForecastItem) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "${day.minTempC.roundToInt()}° / ${day.maxTempC.roundToInt()}°",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
                 if (day.rainChancePercent > 0) {
                     Text(
                         text = "${day.rainChancePercent}% משקעים",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF7DD3FC)
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -877,6 +1111,32 @@ private fun DailyForecastRow(day: DailyForecastItem) {
     }
 }
 
+@Composable
+private fun ParseStatusChip(status: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = status,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun UpdateReleaseDialog(
@@ -888,9 +1148,9 @@ private fun UpdateReleaseDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0F172A),
-        titleContentColor = Color.White,
-        textContentColor = Color(0xFFE2E8F0),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -899,12 +1159,11 @@ private fun UpdateReleaseDialog(
                 Icon(
                     imageVector = Icons.Rounded.SystemUpdate,
                     contentDescription = null,
-                    tint = Color(0xFF38BDF8)
+                    tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = "עדכוני אפליקציה (GitHub Releases)",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         },
@@ -919,7 +1178,6 @@ private fun UpdateReleaseDialog(
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
-                                color = Color(0xFF38BDF8),
                                 strokeWidth = 2.5.dp
                             )
                             Text("בודק גרסה חדשה ב-GitHub Releases...")
@@ -934,7 +1192,7 @@ private fun UpdateReleaseDialog(
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = Color(0xFF4ADE80)
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Text("מותקנת אצלך הגרסה העדכנית ביותר (v${updateState.currentVersion}).")
                         }
@@ -944,17 +1202,17 @@ private fun UpdateReleaseDialog(
                         Text(
                             text = "נמצאה גרסה חדשה: ${updateState.release.tagName} (מותקנת: v${updateState.currentVersion})",
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF7DD3FC)
+                            color = MaterialTheme.colorScheme.primary
                         )
                         if (updateState.release.notes.isNotBlank()) {
                             Surface(
-                                color = Color(0xFF1E293B),
-                                shape = RoundedCornerShape(12.dp)
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(14.dp)
                             ) {
                                 Text(
                                     text = updateState.release.notes,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFCBD5E1),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = 180.dp)
@@ -970,9 +1228,7 @@ private fun UpdateReleaseDialog(
                         Text("מוריד עדכון ${updateState.release.tagName}... $pct%")
                         LinearProgressIndicator(
                             progress = { updateState.progress },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFF38BDF8),
-                            trackColor = Color(0xFF1E293B)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
@@ -989,7 +1245,7 @@ private fun UpdateReleaseDialog(
                     is UpdateCheckState.Error -> {
                         Text(
                             text = updateState.message,
-                            color = Color(0xFFFBBF24)
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -998,13 +1254,7 @@ private fun UpdateReleaseDialog(
         confirmButton = {
             when (updateState) {
                 is UpdateCheckState.Available -> {
-                    FilledTonalButton(
-                        onClick = onDownloadAndInstall,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = Color(0xFF38BDF8),
-                            contentColor = Color(0xFF082F49)
-                        )
-                    ) {
+                    FilledTonalButton(onClick = onDownloadAndInstall) {
                         Text(
                             text = if (updateState.release.apkAsset != null) "הורד והתקן" else "פתח ב-GitHub",
                             fontWeight = FontWeight.Bold
@@ -1013,13 +1263,7 @@ private fun UpdateReleaseDialog(
                 }
 
                 is UpdateCheckState.ReadyToInstall -> {
-                    FilledTonalButton(
-                        onClick = onDownloadAndInstall,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = Color(0xFF4ADE80),
-                            contentColor = Color(0xFF052E16)
-                        )
-                    ) {
+                    FilledTonalButton(onClick = onDownloadAndInstall) {
                         Text("התקן עכשיו", fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1050,10 +1294,10 @@ private fun UpdateReleaseDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Releases", color = Color(0xFF7DD3FC))
+                    Text("Releases")
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("סגור", color = Color.White.copy(alpha = 0.75f))
+                    Text("סגור")
                 }
             }
         }

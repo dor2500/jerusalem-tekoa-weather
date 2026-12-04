@@ -87,6 +87,8 @@ class OpenMeteoClient(
             isDay = isDay,
             observedAtLabel = cur.time.substringAfter("T", cur.time),
             sourceClothingNote = null,
+            feelsLikeLabel = "מורגש: ${cur.apparentTemperature.toInt()}°",
+            parseStatus = "Open-Meteo • 31.6536°N, 35.2294°E",
             hourly = hourlyItems,
             daily = dailyItems
         )

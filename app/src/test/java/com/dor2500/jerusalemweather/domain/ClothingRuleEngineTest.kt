@@ -52,7 +52,8 @@ class ClothingRuleEngineTest {
         val advice = ClothingRuleEngine.recommend(weather(temp = 11.0, wind = 32, rainChance = 70))
         val icons = advice.layers.map { it.icon }
         assertTrue(icons.contains(ClothingIconType.RAIN_COAT))
-        assertTrue(advice.rainNote?.contains("מטרייה תתהפך") == true)
+        assertTrue(advice.rainNote?.contains("70%") == true)
+        assertTrue(advice.rainNote?.contains("32 קמ״ש") == true)
     }
 
     @Test

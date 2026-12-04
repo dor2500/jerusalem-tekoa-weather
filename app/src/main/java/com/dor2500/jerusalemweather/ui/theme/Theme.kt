@@ -1,10 +1,13 @@
 package com.dor2500.jerusalemweather.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -16,39 +19,64 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 
-private val AtmosphericDarkColors = darkColorScheme(
-    primary = Color(0xFF38BDF8),
-    onPrimary = Color(0xFF082F49),
-    primaryContainer = Color(0xFF0C4A6E),
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = Color(0xFFFBBF24),
-    onSecondary = Color(0xFF451A03),
-    background = Color(0xFF090E1A),
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF111827),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155)
+private val FallbackLightColors = lightColorScheme(
+    primary = Color(0xFF1B6585),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFC4E7FF),
+    onPrimaryContainer = Color(0xFF001E2C),
+    secondary = Color(0xFF4E616D),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD1E5F4),
+    onSecondaryContainer = Color(0xFF091E28),
+    tertiary = Color(0xFF605A7D),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE6DEFF),
+    onTertiaryContainer = Color(0xFF1C1736),
+    surface = Color(0xFFF6FAFE),
+    onSurface = Color(0xFF171C1F),
+    surfaceContainerLow = Color(0xFFF0F4F8),
+    surfaceContainerHigh = Color(0xFFE5E9ED),
+    onSurfaceVariant = Color(0xFF41484D)
 )
 
-private val AppTypography = Typography(
+private val FallbackDarkColors = darkColorScheme(
+    primary = Color(0xFF8FD0F4),
+    onPrimary = Color(0xFF003549),
+    primaryContainer = Color(0xFF004C68),
+    onPrimaryContainer = Color(0xFFC4E7FF),
+    secondary = Color(0xFFB5C9D7),
+    onSecondary = Color(0xFF20333E),
+    secondaryContainer = Color(0xFF364955),
+    onSecondaryContainer = Color(0xFFD1E5F4),
+    tertiary = Color(0xFFC9C1EA),
+    onTertiary = Color(0xFF312C4C),
+    tertiaryContainer = Color(0xFF484264),
+    onTertiaryContainer = Color(0xFFE6DEFF),
+    surface = Color(0xFF0F1417),
+    onSurface = Color(0xFFDFE3E7),
+    surfaceContainerLow = Color(0xFF171C1F),
+    surfaceContainerHigh = Color(0xFF262B2E),
+    onSurfaceVariant = Color(0xFFC1C7CD)
+)
+
+private val ExpressiveTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 56.sp,
-        lineHeight = 64.sp,
+        fontWeight = FontWeight.Black,
+        fontSize = 68.sp,
+        lineHeight = 72.sp,
+        letterSpacing = (-1.5).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
         lineHeight = 32.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp
     ),
@@ -56,7 +84,7 @@ private val AppTypography = Typography(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 24.sp
+        lineHeight = 22.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -67,30 +95,28 @@ private val AppTypography = Typography(
 )
 
 /**
- * Application theme enforcing Hebrew RTL layout direction and a high-contrast atmospheric dark
- * color scheme with Material 3 dynamic color accents on Android 12+.
+ * Flat, high-contrast Material 3 Expressive theme using Material You dynamic color on Android 12+
+ * and enforcing Hebrew RTL layout direction.
  */
 @Composable
 fun JerusalemWeatherTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val dynamic = dynamicDarkColorScheme(context)
-        AtmosphericDarkColors.copy(
-            primary = dynamic.primary,
-            primaryContainer = dynamic.primaryContainer,
-            secondary = dynamic.secondary
-        )
-    } else {
-        AtmosphericDarkColors
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> FallbackDarkColors
+        else -> FallbackLightColors
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AppTypography,
+            typography = ExpressiveTypography,
             content = content
         )
     }

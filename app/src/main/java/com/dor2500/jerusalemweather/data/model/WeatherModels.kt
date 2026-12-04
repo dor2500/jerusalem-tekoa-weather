@@ -16,7 +16,7 @@ enum class LocationId(
 }
 
 /**
- * Normalized atmospheric state used for UI badges, icons, and AGSL shader uniforms.
+ * Normalized atmospheric state used for shape morphing and fallback icons.
  */
 @Serializable
 enum class WeatherCondition {
@@ -29,7 +29,7 @@ enum class WeatherCondition {
 }
 
 /**
- * Clothing item types rendered with custom animated vector/canvas icons.
+ * Clothing item types rendered as crisp flat fallback icons when remote 02ws SVGs are unavailable.
  */
 @Serializable
 enum class ClothingIconType {
@@ -61,12 +61,20 @@ data class ClothingAdvice(
 )
 
 @Serializable
+data class YerushamayimAlert(
+    val title: String,
+    val description: String
+)
+
+@Serializable
 data class HourlyForecastItem(
     val hourLabel: String,
     val tempC: Double,
     val rainChancePercent: Int,
     val condition: WeatherCondition,
-    val windKmh: Int = 0
+    val windKmh: Int = 0,
+    val clothTitle: String? = null,
+    val clothImageUrl: String? = null
 )
 
 @Serializable
@@ -77,7 +85,9 @@ data class DailyForecastItem(
     val maxTempC: Double,
     val rainChancePercent: Int,
     val condition: WeatherCondition,
-    val summaryHebrew: String
+    val summaryHebrew: String,
+    val dayClothTitle: String? = null,
+    val nightClothTitle: String? = null
 )
 
 @Serializable
@@ -95,6 +105,12 @@ data class LocationWeather(
     val isDay: Boolean,
     val observedAtLabel: String,
     val sourceClothingNote: String? = null,
+    val sourceClothingImageUrl: String? = null,
+    val sourceWeatherIconUrl: String? = null,
+    val feelsLikeLabel: String? = null,
+    val forecastSummaryHebrew: String? = null,
+    val alerts: List<YerushamayimAlert> = emptyList(),
+    val parseStatus: String? = null,
     val hourly: List<HourlyForecastItem>,
     val daily: List<DailyForecastItem>
 )
