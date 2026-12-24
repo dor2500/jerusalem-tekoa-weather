@@ -50,3 +50,7 @@ adb install -r jerusalem-tekoa-weather-v1.0.0.apk
 # בניית APK להתקנה
 ./gradlew assembleDebug
 ```
+
+## תנאי שימוש ופרטיות | Terms and Privacy
+
+[תנאי שימוש | Terms of Use](TERMS.md) · [מדיניות פרטיות | Privacy Policy](PRIVACY.md)
